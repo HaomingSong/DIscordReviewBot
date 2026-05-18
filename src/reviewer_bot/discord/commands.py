@@ -40,7 +40,10 @@ def register_commands(bot) -> None:
             await safe_interaction_reply(
                 interaction,
                 ephemeral=True,
-                content=f"Open this GitHub OAuth link to verify your account:\n{url}",
+                content=(
+                    "Open this GitHub OAuth link to verify your account:\n"
+                    f"{_suppress_embed_url(url)}"
+                ),
             )
             return
 
@@ -57,7 +60,7 @@ def register_commands(bot) -> None:
             ephemeral=True,
             content=(
                 "Open this GitHub verification page and enter the code below.\n"
-                f"{device.verification_uri}\n\n"
+                f"{_suppress_embed_url(device.verification_uri)}\n\n"
                 f"Code: `{device.user_code}`\n\n"
                 "I will update this interaction when GitHub confirms the authorization."
             ),
@@ -259,6 +262,10 @@ def _markdown_file(content: str, *, filename: str) -> discord.File:
     return discord.File(io.BytesIO(content.encode("utf-8")), filename=filename)
 
 
+def _suppress_embed_url(url: str) -> str:
+    return f"<{url}>"
+
+
 def _assignment_owner_label(row: Assignment) -> str:
     if row.discord_user_id:
         return f"<@{row.discord_user_id}>"
@@ -275,7 +282,7 @@ def _assignment_item_link(session, row: Assignment) -> str:
         )
     )
     url = item.url if item and item.url else _fallback_item_url(row)
-    return f"[#{row.item_number}]({url})"
+    return f"#{row.item_number} {_suppress_embed_url(url)}"
 
 
 def _fallback_item_url(row: Assignment) -> str:
