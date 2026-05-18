@@ -32,6 +32,16 @@ Logs are written to both stderr and `logs/`:
 
 Each file rotates at `LOG_MAX_BYTES` and keeps `LOG_BACKUP_COUNT` backups.
 
+Slash command exposure is controlled by `DISCORD_ENABLED_COMMANDS`. The default
+public surface is:
+
+```env
+DISCORD_ENABLED_COMMANDS=assign,review-report,assignments
+```
+
+Set `DISCORD_ENABLED_COMMANDS=all` only when development commands such as
+`/link-github`, `/ask`, and `/help` should be synced to Discord.
+
 See `planv0_1.md` for the v0.1 implementation contract.
 
 ## GitHub Sync and Reports

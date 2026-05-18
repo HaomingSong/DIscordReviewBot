@@ -21,8 +21,25 @@ DISCORD_CONTENT_LIMIT = 2000
 def register_commands(bot) -> None:
     tree = bot.tree
     services = bot.services
+    enabled_commands = services.settings.enabled_discord_commands
+    unknown_commands = services.settings.unknown_discord_commands
+    if unknown_commands:
+        logger.warning(
+            "Ignoring unknown DISCORD_ENABLED_COMMANDS entries: %s",
+            ", ".join(sorted(unknown_commands)),
+        )
+    logger.info("Registering Discord slash commands: %s", ", ".join(sorted(enabled_commands)))
 
-    @tree.command(
+    def exposed_command(name: str, **kwargs):
+        def decorator(func):
+            if name not in enabled_commands:
+                logger.info("Discord slash command /%s disabled by DISCORD_ENABLED_COMMANDS", name)
+                return func
+            return tree.command(name=name, **kwargs)(func)
+
+        return decorator
+
+    @exposed_command(
         name="link-github",
         description="Link your Discord account to GitHub using Device Flow.",
     )
@@ -74,7 +91,7 @@ def register_commands(bot) -> None:
             )
         )
 
-    @tree.command(name="assign", description="Add a local reviewer assignment for yourself.")
+    @exposed_command(name="assign", description="Add a local reviewer assignment for yourself.")
     @app_commands.describe(item="GitHub URL, #123, or 123")
     async def assign(interaction: discord.Interaction, item: str) -> None:
         logger.info("Handling /assign user_id=%s item=%s", interaction.user.id, item)
@@ -106,7 +123,7 @@ def register_commands(bot) -> None:
             selected_format="compact",
         )
 
-    @tree.command(
+    @exposed_command(
         name="assignments",
         description="Show active GitHub and Discord reviewer assignments.",
     )
@@ -133,7 +150,9 @@ def register_commands(bot) -> None:
                 else _format_assignment_rows(session, rows)
             )
         if not rows:
-            await safe_interaction_reply(interaction, content="No active assignments.")
+            await safe_interaction_reply(
+                interaction, ephemeral=True, content="No active assignments."
+            )
             return
         await _send_assignment_text(
             interaction,
@@ -141,9 +160,10 @@ def register_commands(bot) -> None:
             rows=rows,
             filename=f"assignments-{selected_format}.md",
             selected_format=selected_format,
+            ephemeral=True,
         )
 
-    @tree.command(name="review-report", description="Show the cached GitHub reviewer report.")
+    @exposed_command(name="review-report", description="Show the cached GitHub reviewer report.")
     async def review_report(interaction: discord.Interaction) -> None:
         logger.info("Handling /review-report user_id=%s", interaction.user.id)
         repo_full_name = services.settings.github_default_repo
@@ -170,31 +190,22 @@ def register_commands(bot) -> None:
                 discord_channel_id=str(interaction.channel_id) if interaction.channel_id else None,
             )
 
-    @tree.command(name="ask", description="Ask a question using indexed Discord history.")
+    @exposed_command(name="ask", description="Ask a question using indexed Discord history.")
     @app_commands.describe(question="Question to answer from indexed context")
     async def ask(interaction: discord.Interaction, question: str) -> None:
         logger.info("Handling /ask user_id=%s", interaction.user.id)
-        await interaction.response.defer(thinking=True, ephemeral=False)
+        await interaction.response.defer(thinking=True, ephemeral=True)
         with services.session_factory() as session:
             answer = await services.ask.answer(session, question=question)
-        await safe_interaction_followup(interaction, content=answer)
+        await safe_interaction_followup(interaction, ephemeral=True, content=answer)
 
-    @tree.command(name="help", description="Show reviewer bot usage.")
+    @exposed_command(name="help", description="Show reviewer bot usage.")
     async def help_command(interaction: discord.Interaction) -> None:
         logger.info("Handling /help user_id=%s", interaction.user.id)
         await safe_interaction_reply(
             interaction,
             ephemeral=True,
-            content=(
-                "**Reviewer bot commands**\n"
-                "- /link-github: verify and link your GitHub account.\n"
-                "- /assign: add a local reviewer assignment for yourself.\n"
-                "- /review-report: show the latest cached report.\n"
-                "- /assignments: list active reviewer assignments.\n"
-                "- /ask: ask questions over indexed channel history.\n"
-                "Weekly report runs Monday 10:00 Europe/Paris. Bot messages never ping users. "
-                "When review is complete, notify the maintainer in chat manually."
-            ),
+            content=format_help_text(enabled_commands),
         )
 
 
@@ -217,6 +228,65 @@ def _format_assignment_rows_detail(session, rows: list[Assignment]) -> str:
     return "\n".join(lines)
 
 
+def format_help_text(enabled_commands: set[str]) -> str:
+    lines = ["**Reviewer bot commands**"]
+    for command in _help_command_order():
+        if command not in enabled_commands:
+            continue
+        lines.extend(_help_section(command))
+    lines.append(
+        "Weekly report runs Monday 10:00 Europe/Paris. Bot messages never ping users. "
+        "When review is complete, notify the maintainer in chat manually."
+    )
+    return "\n".join(lines)
+
+
+def _help_command_order() -> list[str]:
+    return ["assign", "review-report", "assignments", "link-github", "ask", "help"]
+
+
+def _help_section(command: str) -> list[str]:
+    sections = {
+        "assign": [
+            "",
+            "`/assign item:<issue-or-pr>`",
+            "Assign an open GitHub issue or PR to yourself.",
+            "Argument:",
+            "- `item`: GitHub issue/PR URL, `#<number>`, or `<number>`.",
+            "Examples:",
+            "- `/assign item:https://github.com/huggingface/lerobot/pull/3610`",
+            "- `/assign item:#3610`",
+            "- `/assign item:3610`",
+        ],
+        "review-report": [
+            "",
+            "`/review-report`",
+            "Show the latest reviewer dashboard and attach the full Markdown report.",
+        ],
+        "assignments": [
+            "",
+            "`/assignments [format]`",
+            "List active reviewer assignments. `format` can be `compact` or `detail`.",
+        ],
+        "link-github": [
+            "",
+            "`/link-github`",
+            "Verify and link your Discord account to GitHub.",
+        ],
+        "ask": [
+            "",
+            "`/ask question:<text>`",
+            "Ask a question using indexed Discord channel history.",
+        ],
+        "help": [
+            "",
+            "`/help`",
+            "Show this help message.",
+        ],
+    }
+    return sections.get(command, [])
+
+
 async def _send_assignment_text(
     interaction: discord.Interaction,
     *,
@@ -224,9 +294,10 @@ async def _send_assignment_text(
     rows: list[Assignment],
     filename: str,
     selected_format: str,
+    ephemeral: bool = False,
 ) -> None:
     if len(content) <= DISCORD_CONTENT_LIMIT:
-        await safe_interaction_reply(interaction, content=content)
+        await safe_interaction_reply(interaction, ephemeral=ephemeral, content=content)
         return
 
     logger.info(
@@ -236,6 +307,7 @@ async def _send_assignment_text(
     )
     await safe_interaction_reply(
         interaction,
+        ephemeral=ephemeral,
         content=_assignment_attachment_summary(rows, selected_format=selected_format),
         file=_markdown_file(content, filename=filename),
     )

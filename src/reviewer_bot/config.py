@@ -16,6 +16,17 @@ def _split_csv(value: str | list[str] | None) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
 
 
+KNOWN_DISCORD_COMMANDS = {
+    "link-github",
+    "assign",
+    "assignments",
+    "review-report",
+    "ask",
+    "help",
+}
+DEFAULT_ENABLED_DISCORD_COMMANDS = "assign,review-report,assignments"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
@@ -23,6 +34,7 @@ class Settings(BaseSettings):
     discord_application_id: int | None = None
     discord_guild_id: int | None = None
     discord_channel_id: int | None = None
+    discord_enabled_commands: str = DEFAULT_ENABLED_DISCORD_COMMANDS
 
     github_default_repo: str = ""
     github_repos: str = ""
@@ -87,6 +99,20 @@ class Settings(BaseSettings):
         if self.github_default_repo and self.github_default_repo not in repos:
             repos.insert(0, self.github_default_repo)
         return repos
+
+    @property
+    def enabled_discord_commands(self) -> set[str]:
+        commands = {command.lower() for command in _split_csv(self.discord_enabled_commands)}
+        if "all" in commands:
+            return set(KNOWN_DISCORD_COMMANDS)
+        return commands & KNOWN_DISCORD_COMMANDS
+
+    @property
+    def unknown_discord_commands(self) -> set[str]:
+        commands = {command.lower() for command in _split_csv(self.discord_enabled_commands)}
+        if "all" in commands:
+            return set()
+        return commands - KNOWN_DISCORD_COMMANDS
 
     @property
     def discord_proxy(self) -> str | None:

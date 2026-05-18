@@ -6,6 +6,7 @@ from reviewer_bot.discord.commands import (
     _assignment_attachment_summary,
     _assignment_item_link,
     _suppress_embed_url,
+    format_help_text,
 )
 
 
@@ -65,3 +66,23 @@ def test_assignment_item_link_uses_suppressed_raw_url(session) -> None:
     )
 
     assert _assignment_item_link(session, row) == "#123 <https://github.com/owner/repo/pull/123>"
+
+
+def test_help_text_only_lists_enabled_commands() -> None:
+    text = format_help_text({"assign", "review-report", "assignments", "help"})
+
+    assert "`/assign item:<issue-or-pr>`" in text
+    assert "`/review-report`" in text
+    assert "`/assignments [format]`" in text
+    assert "`/help`" in text
+    assert "`/ask question:<text>`" not in text
+    assert "`/link-github`" not in text
+
+
+def test_assign_help_documents_supported_item_forms() -> None:
+    text = format_help_text({"assign"})
+
+    assert "`item`: GitHub issue/PR URL, `#<number>`, or `<number>`." in text
+    assert "/assign item:https://github.com/huggingface/lerobot/pull/3610" in text
+    assert "/assign item:#3610" in text
+    assert "/assign item:3610" in text
