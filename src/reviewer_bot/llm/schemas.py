@@ -69,9 +69,13 @@ class ReportCounts(BaseModel):
 
 
 class ReportOutput(BaseModel):
+    repo: str = ""
     range_label: str
     summary: str
     counts: ReportCounts = Field(default_factory=ReportCounts)
+    evaluated_open_unassigned_count: int = 0
+    waiting_llm_eval_count: int = 0
+    last_github_sync: str | None = None
     section_summaries: dict[str, str] = Field(default_factory=dict)
     items: list[ReportItemOutput] = Field(default_factory=list)
 

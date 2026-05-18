@@ -5,69 +5,131 @@ from pathlib import Path
 import discord
 
 from reviewer_bot.llm.schemas import ReportItemOutput, ReportOutput
-from reviewer_bot.reports.sections import SECTION_SUMMARIES, SELECT_OPTIONS
+from reviewer_bot.reports.sections import SECTION_DISPLAY_NAMES, SELECT_OPTIONS
 
-REPORT_TITLE = "LeRobot Community Review Report"
+REPORT_TITLE = "📊 LeRobot Community Review Report"
+DEFAULT_REPO = "huggingface/lerobot"
+COLOR_PRIORITY_BUGS = 0xEF4444
+COLOR_PENDING_EVAL = 0xF59E0B
+COLOR_CLEAN = 0x22C55E
 
 
 def create_summary_embed(report: ReportOutput) -> discord.Embed:
-    embed = discord.Embed(title=REPORT_TITLE, description=report.summary[:4096])
-    embed.add_field(name="Range", value=report.range_label or "unknown", inline=False)
+    repo = report.repo or _infer_repo(report) or DEFAULT_REPO
+    evaluated_count = report.evaluated_open_unassigned_count or len(report.items)
+    description = (
+        f"Priority snapshot for `{repo}`.\n\n"
+        f"**{evaluated_count}** evaluated unassigned open items "
+        "are ranked across reviewer categories.\n"
+        f"**{report.waiting_llm_eval_count}** open items are still waiting for LLM evaluation.\n\n"
+        "Use the menu below to inspect a category, or open the attached Markdown report "
+        "for the full ranking."
+    )
+    embed = discord.Embed(
+        title=REPORT_TITLE,
+        description=description,
+        color=get_report_color(report),
+    )
+    embed.add_field(name="Range", value=f"`{format_range_label(report.range_label)}`", inline=False)
     embed.add_field(
         name="Issues",
-        value=f"{report.counts.issues_total} total / {report.counts.issues_open} open",
+        value=f"**{report.counts.issues_total}** total\n**{report.counts.issues_open}** open",
         inline=True,
     )
     embed.add_field(
         name="PRs",
-        value=f"{report.counts.prs_total} total / {report.counts.prs_open} open",
+        value=f"**{report.counts.prs_total}** total\n**{report.counts.prs_open}** open",
         inline=True,
     )
-    if report.counts.issues_closed is not None or report.counts.prs_closed_or_merged is not None:
+    embed.add_field(
+        name="Closed / Merged",
+        value=(
+            f"**{report.counts.issues_closed or 0}** issues\n"
+            f"**{report.counts.prs_closed_or_merged or 0}** PRs"
+        ),
+        inline=True,
+    )
+    for section in _reviewer_sections():
         embed.add_field(
-            name="Closed / Merged",
-            value=(
-                f"{report.counts.issues_closed or 0} closed issues / "
-                f"{report.counts.prs_closed_or_merged or 0} PRs closed or merged"
-            ),
+            name=SECTION_DISPLAY_NAMES.get(section, section),
+            value=format_category_top_item(report, section),
             inline=False,
         )
-    for section, fallback in SECTION_SUMMARIES.items():
-        embed.add_field(
-            name=section,
-            value=report.section_summaries.get(section, fallback),
-            inline=False,
-        )
+    embed.set_footer(
+        text=f"Last GitHub sync: {format_last_sync(report.last_github_sync)} · "
+        "Full report attached as Markdown"
+    )
     return embed
 
 
 def create_section_embeds(report: ReportOutput, section: str) -> list[discord.Embed]:
     if section == "Summary":
         return [create_summary_embed(report)]
-    if section == "Full Markdown Report":
-        return [
-            discord.Embed(
-                title="Full Markdown Report",
-                description=(
-                    "Open the attached Markdown report on the original message for "
-                    "full tables and details."
-                ),
-            )
-        ]
     items = report.items_for_section(section)[:5]
     if not items:
-        return [discord.Embed(title=section, description="No recommended items in this section.")]
+        return [
+            discord.Embed(
+                title=SECTION_DISPLAY_NAMES.get(section, section),
+                description="No recommended items in this section.",
+                color=get_report_color(report),
+            )
+        ]
     return [_item_embed(item) for item in items]
 
 
 def _item_embed(item: ReportItemOutput) -> discord.Embed:
     label = "PR" if item.type == "pr" else "Issue"
     embed = discord.Embed(
-        title=f"{label} #{item.number}",
+        title=f"{label} #{item.number} · {item.title}",
         url=item.url,
         description=item.summary[:4096],
+        color=0x5865F2,
     )
     return embed
+
+
+def truncate_text(text: str | None, max_length: int = 90) -> str:
+    if not text:
+        return ""
+    if len(text) <= max_length:
+        return text
+    return text[: max_length - 1] + "…"
+
+
+def format_category_top_item(report: ReportOutput, section: str) -> str:
+    items = report.items_for_section(section)
+    if not items:
+        return "_No evaluated items._"
+    item = items[0]
+    return (
+        f"**{len(items)} evaluated** · "
+        f"Top [#{item.number}]({item.url})\n"
+        f"{truncate_text(item.title, max_length=90)}"
+    )
+
+
+def get_report_color(report: ReportOutput) -> int:
+    if report.items_for_section("Priority Bugs"):
+        return COLOR_PRIORITY_BUGS
+    if report.waiting_llm_eval_count > 0:
+        return COLOR_PENDING_EVAL
+    return COLOR_CLEAN
+
+
+def format_range_label(range_label: str) -> str:
+    return (range_label or "unknown").replace(" -> ", " → ")
+
+
+def format_last_sync(value: str | None) -> str:
+    if not value:
+        return "not completed yet"
+    return value
+
+
+def _infer_repo(report: ReportOutput) -> str | None:
+    if report.items:
+        return report.items[0].repo
+    return None
 
 
 def render_markdown(report: ReportOutput) -> str:
@@ -83,7 +145,7 @@ def render_markdown(report: ReportOutput) -> str:
         "",
     ]
     for section in SELECT_OPTIONS:
-        if section in {"Summary", "Full Markdown Report"}:
+        if section == "Summary":
             continue
         lines.extend(_render_section(report, section))
     return "\n".join(lines).strip() + "\n"
@@ -104,13 +166,13 @@ def _render_section(report: ReportOutput, section: str) -> list[str]:
         return lines
     lines.extend(
         [
-            "| Item | Priority | Status | Impact | Suggested action |",
-            "|---|---|---|---|---|",
+            "| Item | Status | Impact | Suggested action |",
+            "|---|---|---|---|",
         ]
     )
     for item in items:
         lines.append(
-            f"| [{item.type} #{item.number}]({item.url}) | {item.priority} | open | "
+            f"| [{item.type} #{item.number}]({item.url}) | open | "
             f"{_escape_table(item.summary)} | {_escape_table(item.suggested_action)} |"
         )
     lines.append("")
@@ -119,3 +181,7 @@ def _render_section(report: ReportOutput, section: str) -> list[str]:
 
 def _escape_table(value: str) -> str:
     return value.replace("|", "\\|").replace("\n", " ")
+
+
+def _reviewer_sections() -> list[str]:
+    return [section for section in SELECT_OPTIONS if section != "Summary"]

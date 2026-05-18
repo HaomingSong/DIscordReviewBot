@@ -157,14 +157,10 @@ def register_commands(bot) -> None:
         with services.session_factory() as session:
             result = services.reports.refresh_from_evaluations(session, repo=repo_full_name)
             report = result.report
-            file = discord.File(
-                str(result.markdown_path),
-                filename=Path(result.markdown_path).name,
-            )
         await safe_interaction_followup(
             interaction,
             embeds=[create_summary_embed(report)],
-            file=file,
+            file=discord.File(str(result.markdown_path), filename=Path(result.markdown_path).name),
             view=ReportSectionView(report_run_id=result.report_run.id, report=report),
         )
         with services.session_factory() as session:

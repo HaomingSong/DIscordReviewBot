@@ -314,10 +314,18 @@ class ReviewerBot(discord.Client):
                     report_run_id=result.report_run.id,
                     discord_channel_id=str(channel_id),
                     discord_message_id=str(sent.id) if getattr(sent, "id", None) else None,
+                    attachment_url=_first_attachment_url(sent),
                 )
         finally:
             with self.services.session_factory() as session:
                 release_lock(session, lock_name=lock_name)
+
+
+def _first_attachment_url(message) -> str | None:
+    attachments = getattr(message, "attachments", None) or []
+    if not attachments:
+        return None
+    return getattr(attachments[0], "url", None)
 
 
 def build_services(settings: Settings) -> ReviewerServices:

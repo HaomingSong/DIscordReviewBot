@@ -13,6 +13,26 @@ SECTION_SUMMARIES = {
     ),
 }
 
+SECTION_DISPLAY_NAMES = {
+    "Summary": "📊 Summary",
+    "Priority Bugs": "🐛 Priority Bugs",
+    "Low-Hanging Fruit PRs": "⚡ Low-Hanging Fruit PRs",
+    "Large-Scope Feature PRs": "🚀 Large-Scope Feature PRs",
+    "Benchmark/Eval Cluster": "📊 Benchmark / Eval Cluster",
+    "Docs Cleanup": "🧹 Docs Cleanup",
+    "Reproducibility Concerns": "🔁 Reproducibility Concerns",
+}
+
+SECTION_SELECT_LABELS = {
+    "Summary": "Summary",
+    "Priority Bugs": "Priority Bugs",
+    "Low-Hanging Fruit PRs": "Low-Hanging Fruit PRs",
+    "Large-Scope Feature PRs": "Large-Scope Feature PRs",
+    "Benchmark/Eval Cluster": "Benchmark / Eval",
+    "Docs Cleanup": "Docs Cleanup",
+    "Reproducibility Concerns": "Reproducibility",
+}
+
 SELECT_OPTIONS = [
     "Summary",
     "Priority Bugs",
@@ -21,5 +41,4 @@ SELECT_OPTIONS = [
     "Benchmark/Eval Cluster",
     "Docs Cleanup",
     "Reproducibility Concerns",
-    "Full Markdown Report",
 ]

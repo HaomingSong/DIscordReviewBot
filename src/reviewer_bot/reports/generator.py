@@ -171,17 +171,22 @@ class ReportService:
 
         items.sort(key=lambda item: (_section_index(item.section), -int(item.priority)))
         section_summaries = _section_summaries(items)
+        last_sync_at = self._cursor_value(session, repo=repo, cursor_name="last_github_sync_at")
         summary = _report_summary(
             repo=repo,
             counts=counts,
             recommended_count=len(items),
             pending_unassigned=pending_unassigned,
-            last_sync_at=self._cursor_value(session, repo=repo, cursor_name="last_github_sync_at"),
+            last_sync_at=last_sync_at,
         )
         return ReportOutput(
+            repo=repo,
             range_label=label,
             summary=summary,
             counts=counts,
+            evaluated_open_unassigned_count=len(items),
+            waiting_llm_eval_count=pending_unassigned,
+            last_github_sync=last_sync_at,
             section_summaries=section_summaries,
             items=items,
         )
@@ -345,9 +350,13 @@ class ReportService:
 def _empty_report(*, repo: str, range_start: datetime | None, range_end: datetime) -> ReportOutput:
     label = _range_label(range_start, range_end)
     return ReportOutput(
+        repo=repo,
         range_label=label,
         summary=f"No unassigned open issues or PRs were found for {repo}.",
         counts=ReportCounts(),
+        evaluated_open_unassigned_count=0,
+        waiting_llm_eval_count=0,
+        last_github_sync=None,
         section_summaries={},
         items=[],
     )
