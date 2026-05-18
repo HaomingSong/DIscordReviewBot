@@ -1,0 +1,14 @@
+.env
+.venv/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+data/*.sqlite3
+data/*.sqlite3-*
+reports/*.md
+logs/*.log
+logs/*.log.*
+logs/
+.codex
