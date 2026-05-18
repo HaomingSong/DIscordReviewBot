@@ -85,6 +85,10 @@ class AssignmentService:
         repo: str | None = None,
     ) -> AssignmentResult:
         user = session.scalar(select(User).where(User.discord_user_id == discord_user_id))
+        if user is None or not user.github_login:
+            raise UserNotLinked(
+                "Please link your GitHub account with `/link-github` before using `/assign`."
+            )
 
         parsed = parse_item_ref(item, repo=repo)
         repo_full_name = self._resolve_repo(parsed.repo_full_name)
@@ -100,16 +104,17 @@ class AssignmentService:
             url = cached_item.url
             title = cached_item.title
         else:
-            item_type = parsed.item_type or "issue"
-            url = _item_url(repo_full_name, parsed.number, item_type)
-            title = ""
+            raise ItemUnavailable(
+                "Item is not in the local open issue/PR cache yet. "
+                "Wait for the next GitHub sync, then try `/assign` again."
+            )
 
         self._reject_conflicting_local_assignments(
             session,
             repo_full_name=repo_full_name,
             item_number=parsed.number,
             discord_user_id=discord_user_id,
-            github_login=user.github_login if user else None,
+            github_login=user.github_login,
         )
         assignment = self._upsert_manual_assignment(
             session,
@@ -118,7 +123,7 @@ class AssignmentService:
             item_type=item_type,
             discord_user_id=discord_user_id,
             discord_display_name=discord_display_name,
-            github_login=user.github_login if user else None,
+            github_login=user.github_login,
             expires_at=None,
         )
         session.commit()

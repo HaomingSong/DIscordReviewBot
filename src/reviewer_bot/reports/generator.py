@@ -41,9 +41,16 @@ class ReportGenerationResult:
 
 
 class ReportService:
-    def __init__(self, *, llm: LLMReportProtocol, reports_dir: Path) -> None:
+    def __init__(
+        self,
+        *,
+        llm: LLMReportProtocol,
+        reports_dir: Path,
+        max_markdown_files: int = 10,
+    ) -> None:
         self.llm = llm
         self.reports_dir = reports_dir
+        self.max_markdown_files = max_markdown_files
 
     def latest_report_run(self, session: Session, *, repo: str) -> ReportRun | None:
         return session.scalar(
@@ -103,7 +110,12 @@ class ReportService:
         )
         session.add(run)
         session.flush()
-        markdown_path = write_markdown(report, self.reports_dir, report_id=run.id)
+        markdown_path = write_markdown(
+            report,
+            self.reports_dir,
+            generated_at=range_end,
+            max_files=self.max_markdown_files,
+        )
         run.markdown_path = str(markdown_path)
         for item in report.items:
             session.add(

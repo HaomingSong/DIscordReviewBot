@@ -1,14 +1,43 @@
+# macOS / editor
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
+.vscode/
+.idea/
+
+# Local environment and secrets
 .env
+.env.*
+!.env.example
 .venv/
-.pytest_cache/
-.ruff_cache/
+.python-version
+
+# Python caches and build artifacts
 __pycache__/
 *.py[cod]
+*.pyo
+*.pyd
 *.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyre/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+build/
+dist/
+
+# Runtime state
 data/*.sqlite3
 data/*.sqlite3-*
 reports/*.md
-logs/*.log
-logs/*.log.*
 logs/
+
+# Codex local workspace metadata
 .codex

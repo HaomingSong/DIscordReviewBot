@@ -357,7 +357,11 @@ def build_services(settings: Settings) -> ReviewerServices:
         default_repo=settings.github_default_repo or None,
         soft_claim_ttl_days=settings.discord_soft_claim_ttl_days,
     )
-    reports = ReportService(llm=llm, reports_dir=settings.reports_dir)
+    reports = ReportService(
+        llm=llm,
+        reports_dir=settings.reports_dir,
+        max_markdown_files=settings.reports_max_markdown_files,
+    )
     ask = AskService()
     return ReviewerServices(
         settings=settings,

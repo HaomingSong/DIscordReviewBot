@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from reviewer_bot.llm.schemas import ReportCounts, ReportItemOutput, ReportOutput
 from reviewer_bot.reports.renderer import (
     create_section_embeds,
     create_summary_embed,
+    prune_markdown_reports,
     render_markdown,
+    report_markdown_filename,
+    write_markdown,
 )
 
 
@@ -77,3 +82,59 @@ def test_markdown_contains_required_sections() -> None:
     assert "| Item | Status | Impact | Suggested action |" in markdown
     assert "| Item | Priority |" not in markdown
     assert "999" not in markdown
+
+
+def test_report_markdown_filename_uses_utc_timestamp() -> None:
+    filename = report_markdown_filename(datetime(2026, 5, 18, 2, 15, 30, 123456, tzinfo=UTC))
+
+    assert filename == "review-report-20260518T021530123456Z.md"
+
+
+def test_write_markdown_prunes_old_reports(tmp_path) -> None:
+    start = datetime(2026, 5, 18, 2, 15, 30, tzinfo=UTC)
+    paths = [
+        write_markdown(
+            make_report(), tmp_path, generated_at=start + timedelta(seconds=index), max_files=2
+        )
+        for index in range(3)
+    ]
+
+    remaining = sorted(path.name for path in tmp_path.glob("review-report-*.md"))
+
+    assert not paths[0].exists()
+    assert paths[1].exists()
+    assert paths[2].exists()
+    assert remaining == [paths[1].name, paths[2].name]
+
+
+def test_prune_markdown_reports_keeps_at_least_one_file(tmp_path) -> None:
+    path = write_markdown(
+        make_report(),
+        tmp_path,
+        generated_at=datetime(2026, 5, 18, 2, 15, 30, tzinfo=UTC),
+        max_files=1,
+    )
+
+    prune_markdown_reports(tmp_path, max_files=0)
+
+    assert path.exists()
+
+
+def test_prune_markdown_reports_prefers_filename_timestamp_over_mtime(tmp_path) -> None:
+    newer = write_markdown(
+        make_report(),
+        tmp_path,
+        generated_at=datetime(2026, 5, 18, 2, 15, 31, tzinfo=UTC),
+        max_files=10,
+    )
+    older = write_markdown(
+        make_report(),
+        tmp_path,
+        generated_at=datetime(2026, 5, 18, 2, 15, 30, tzinfo=UTC),
+        max_files=10,
+    )
+
+    prune_markdown_reports(tmp_path, max_files=1)
+
+    assert newer.exists()
+    assert not older.exists()

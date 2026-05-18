@@ -57,6 +57,7 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///data/reviewer_bot.sqlite3"
     reports_dir: Path = Path("reports")
+    reports_max_markdown_files: int = 10
     discord_history_backfill_limit: int = 1000
     discord_soft_claim_ttl_days: int = 14
     github_sync_interval_seconds: int = 3600

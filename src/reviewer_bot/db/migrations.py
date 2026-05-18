@@ -8,9 +8,15 @@ from reviewer_bot.db.session import enable_sqlite_wal
 
 def init_db(engine: Engine) -> None:
     enable_sqlite_wal(engine)
+    _drop_unused_repo_registry(engine)
     Base.metadata.create_all(engine)
     if engine.dialect.name == "sqlite":
         _create_fts(engine)
+
+
+def _drop_unused_repo_registry(engine: Engine) -> None:
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE IF EXISTS repos"))
 
 
 def _create_fts(engine: Engine) -> None:

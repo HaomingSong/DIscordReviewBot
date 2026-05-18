@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+from datetime import UTC, datetime
 from pathlib import Path
 
 import discord
@@ -12,6 +14,8 @@ DEFAULT_REPO = "huggingface/lerobot"
 COLOR_PRIORITY_BUGS = 0xEF4444
 COLOR_PENDING_EVAL = 0xF59E0B
 COLOR_CLEAN = 0x22C55E
+REPORT_MARKDOWN_GLOB = "review-report-*.md"
+REPORT_MARKDOWN_RE = re.compile(r"^review-report-(?P<timestamp>\d{8}T\d{12,}Z)\.md$")
 
 
 def create_summary_embed(report: ReportOutput) -> discord.Embed:
@@ -74,10 +78,10 @@ def create_section_embeds(report: ReportOutput, section: str) -> list[discord.Em
                 color=get_report_color(report),
             )
         ]
-    return [_item_embed(item) for item in items]
+    return [create_report_item_embed(item) for item in items]
 
 
-def _item_embed(item: ReportItemOutput) -> discord.Embed:
+def create_report_item_embed(item: ReportItemOutput) -> discord.Embed:
     label = "PR" if item.type == "pr" else "Issue"
     embed = discord.Embed(
         title=f"{label} #{item.number} · {item.title}",
@@ -151,11 +155,62 @@ def render_markdown(report: ReportOutput) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
-def write_markdown(report: ReportOutput, reports_dir: Path, *, report_id: int | str) -> Path:
+def write_markdown(
+    report: ReportOutput,
+    reports_dir: Path,
+    *,
+    generated_at: datetime,
+    max_files: int = 10,
+) -> Path:
     reports_dir.mkdir(parents=True, exist_ok=True)
-    path = reports_dir / f"review-report-{report_id}.md"
+    path = reports_dir / report_markdown_filename(generated_at)
     path.write_text(render_markdown(report), encoding="utf-8")
+    prune_markdown_reports(reports_dir, max_files=max_files)
     return path
+
+
+def report_markdown_filename(generated_at: datetime) -> str:
+    timestamp = _format_report_timestamp(generated_at)
+    return f"review-report-{timestamp}.md"
+
+
+def prune_markdown_reports(reports_dir: Path, *, max_files: int) -> list[Path]:
+    if max_files < 1:
+        max_files = 1
+    reports = sorted(
+        reports_dir.glob(REPORT_MARKDOWN_GLOB),
+        key=_report_file_sort_key,
+        reverse=True,
+    )
+    deleted: list[Path] = []
+    for path in reports[max_files:]:
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            continue
+        deleted.append(path)
+    return deleted
+
+
+def _format_report_timestamp(value: datetime) -> str:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    value = value.astimezone(UTC)
+    return value.strftime("%Y%m%dT%H%M%S%fZ")
+
+
+def _report_file_sort_key(path: Path) -> tuple[int, str | int, str]:
+    match = REPORT_MARKDOWN_RE.match(path.name)
+    if match:
+        return (1, match.group("timestamp"), path.name)
+    return (0, _safe_mtime_ns(path), path.name)
+
+
+def _safe_mtime_ns(path: Path) -> int:
+    try:
+        return path.stat().st_mtime_ns
+    except FileNotFoundError:
+        return 0
 
 
 def _render_section(report: ReportOutput, section: str) -> list[str]:

@@ -43,19 +43,6 @@ class OAuthState(Base):
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class Repo(Base):
-    __tablename__ = "repos"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner: Mapped[str] = mapped_column(String(255))
-    name: Mapped[str] = mapped_column(String(255))
-    full_name: Mapped[str] = mapped_column(String(511), unique=True, index=True)
-    default_branch: Mapped[str] = mapped_column(String(255), default="main")
-    enabled: Mapped[bool] = mapped_column(default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-
-
 class GitHubItem(Base):
     __tablename__ = "github_items"
     __table_args__ = (UniqueConstraint("repo_full_name", "number", name="uq_github_item"),)
